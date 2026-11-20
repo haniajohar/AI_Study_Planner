@@ -13,10 +13,14 @@ import {
   Clock,
   Flame,
   BrainCircuit,
-  Award
+  Award,
+  Maximize2,
+  Minimize2,
+  Volume2
 } from 'lucide-react';
 import { StudyBlock, Task, Course, ActiveRecallQuiz, QuizQuestion } from '@/lib/types';
 import { api } from '@/lib/api';
+import { sounds } from '@/lib/sound';
 
 interface StudySessionModalProps {
   block: StudyBlock | null;
@@ -36,6 +40,7 @@ export default function StudySessionModal({
   const [timeLeft, setTimeLeft] = useState(defaultSeconds);
   const [isRunning, setIsRunning] = useState(false);
   const [timerMode, setTimerMode] = useState<'focus' | 'break'>('focus');
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Quiz State
   const [quiz, setQuiz] = useState<ActiveRecallQuiz | null>(null);
@@ -51,6 +56,7 @@ export default function StudySessionModal({
       setTimeLeft(secs);
       setIsRunning(false);
       setTimerMode('focus');
+      setIsFullscreen(false);
       setQuiz(null);
       setSelectedAnswers([]);
       setQuizSubmitted(false);
@@ -67,7 +73,7 @@ export default function StudySessionModal({
       }, 1000);
     } else if (timeLeft === 0 && isRunning) {
       setIsRunning(false);
-      // Mode switch
+      sounds.playChime();
       if (timerMode === 'focus') {
         alert('🎉 Focus session completed! Great job! Take a 5-minute break.');
         setTimerMode('break');
@@ -90,6 +96,11 @@ export default function StudySessionModal({
   const formattedTime = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   const totalTargetSecs = timerMode === 'focus' ? defaultSeconds : 5 * 60;
   const progressPercent = Math.max(0, Math.min(100, ((totalTargetSecs - timeLeft) / totalTargetSecs) * 100));
+
+  const handleToggleTimer = () => {
+    sounds.playClick();
+    setIsRunning(!isRunning);
+  };
 
   const handleGenerateQuiz = async () => {
     setIsGeneratingQuiz(true);
@@ -114,6 +125,7 @@ export default function StudySessionModal({
 
   const handleSelectOption = (qIdx: number, optIdx: number) => {
     if (quizSubmitted) return;
+    sounds.playClick();
     const next = [...selectedAnswers];
     next[qIdx] = optIdx;
     setSelectedAnswers(next);
@@ -125,16 +137,23 @@ export default function StudySessionModal({
       const res = await api.submitQuiz(quiz.id, selectedAnswers);
       setQuizFeedback(res);
       setQuizSubmitted(true);
+      if (res.percentage >= 80) {
+        sounds.playSuccess();
+      } else {
+        sounds.playChime();
+      }
     } catch (e: any) {
       alert(`Error submitting quiz: ${e.message}`);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-[#0b101d] border border-slate-700/80 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+      <div className={`bg-[#0b101d] border border-slate-700/80 rounded-2xl overflow-hidden shadow-2xl flex flex-col transition-all duration-300 ${
+        isFullscreen ? 'w-full h-full max-w-none rounded-none' : 'w-full max-w-3xl max-h-[92vh]'
+      }`}>
         {/* Header */}
-        <div className="p-5 border-b border-dark-border flex items-start justify-between bg-[#0f172a]/90">
+        <div className="p-4 sm:p-5 border-b border-dark-border flex items-start justify-between bg-[#0f172a]/95">
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">
@@ -144,16 +163,25 @@ export default function StudySessionModal({
                 {block.duration_minutes} minutes
               </span>
             </div>
-            <h2 className="text-lg font-bold text-white tracking-tight">{block.title}</h2>
+            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">{block.title}</h2>
             <p className="text-xs text-slate-400 mt-0.5">{block.notes}</p>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsFullscreen(!isFullscreen)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              title={isFullscreen ? 'Exit Fullscreen Focus' : 'Fullscreen Focus Mode'}
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Tab Navigation */}
@@ -188,35 +216,35 @@ export default function StudySessionModal({
           {activeTab === 'pomodoro' ? (
             <div className="flex flex-col items-center justify-center py-4">
               {/* Circular Progress & Timer */}
-              <div className="relative w-64 h-64 flex items-center justify-center mb-6">
+              <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center mb-6">
                 <svg className="w-full h-full transform -rotate-90">
                   <circle
-                    cx="128"
-                    cy="128"
-                    r="110"
+                    cx="50%"
+                    cy="50%"
+                    r="40%"
                     stroke="#1e293b"
                     strokeWidth="12"
                     fill="transparent"
                   />
                   <circle
-                    cx="128"
-                    cy="128"
-                    r="110"
+                    cx="50%"
+                    cy="50%"
+                    r="40%"
                     stroke={timerMode === 'focus' ? '#3b82f6' : '#10b981'}
                     strokeWidth="12"
                     fill="transparent"
-                    strokeDasharray={2 * Math.PI * 110}
-                    strokeDashoffset={2 * Math.PI * 110 * (1 - progressPercent / 100)}
+                    strokeDasharray={2 * Math.PI * 115}
+                    strokeDashoffset={2 * Math.PI * 115 * (1 - progressPercent / 100)}
                     strokeLinecap="round"
                     className="transition-all duration-1000 ease-linear"
                   />
                 </svg>
 
                 <div className="absolute flex flex-col items-center">
-                  <span className="text-4xl font-extrabold text-white font-mono tracking-wider">
+                  <span className="text-5xl font-extrabold text-white font-mono tracking-wider">
                     {formattedTime}
                   </span>
-                  <span className="text-xs uppercase tracking-widest text-slate-400 mt-1 font-semibold">
+                  <span className="text-xs uppercase tracking-widest text-slate-400 mt-2 font-semibold">
                     {timerMode === 'focus' ? '🎯 Deep Work Interval' : '☕ Rest Interval'}
                   </span>
                 </div>
@@ -225,7 +253,7 @@ export default function StudySessionModal({
               {/* Controls */}
               <div className="flex items-center gap-4 mb-6">
                 <button
-                  onClick={() => setIsRunning(!isRunning)}
+                  onClick={handleToggleTimer}
                   className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold text-sm shadow-lg transition-all ${
                     isRunning
                       ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-500/20'
@@ -258,13 +286,13 @@ export default function StudySessionModal({
               {/* Action Banner to test knowledge */}
               <div className="w-full max-w-md bg-gradient-to-r from-indigo-950/40 to-purple-950/40 border border-indigo-700/30 rounded-xl p-4 flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-bold text-indigo-300">Ready to test your memory?</h4>
+                  <h4 className="text-xs font-bold text-indigo-300">Test Your Retention</h4>
                   <p className="text-[11px] text-slate-400">Generate 5 questions powered by Gemini.</p>
                 </div>
                 <button
                   onClick={handleGenerateQuiz}
                   disabled={isGeneratingQuiz}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition-all"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition-all"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>{isGeneratingQuiz ? 'Generating...' : 'Launch Quiz'}</span>
